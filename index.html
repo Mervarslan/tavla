@@ -62,6 +62,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         </div>
         <div class="row" style="margin-top:14px">
           <button class="main" id="newOnline">Online masa aç</button>
+          <button id="newAI">Bilgisayara karşı</button>
           <button id="newLocal">Bu telefonda iki kişi</button>
         </div>
         <label for="code" style="margin-top:14px">Masa koduyla katıl</label>
@@ -215,7 +216,7 @@ $('hero').innerHTML=boardSVG({s:T.start(),bottom:'w',dice:[6,5],left:[6,5],diceS
 let db=null, uid=store.get('tavla-uid'), dbReady=false;
 if(!uid){ uid='a'+Math.random().toString(36).slice(2,10); store.set('tavla-uid',uid); }
 let G=null, gid=null, local=false, unsubGame=null, sel=null, undo=[], rolling=false, wq=Promise.resolve(), readOnly=false;
-let target=5, freshLocal=false;
+let target=5, freshLocal=false, aiTimer=null, aiPlan=null;
 
 $('nick').value=store.get('tavla-nick')||'';
 $('nick').addEventListener('input',()=>store.set('tavla-nick',$('nick').value.trim()));
@@ -232,12 +233,12 @@ function opening(names){
   return { turn:t, msg:`Açılış zarı: ${names.w} ${a} · ${names.b} ${b}. ${t==='w'?names.w:names.b} başlıyor.` };
 }
 const nm=c=>G?.players?.[c]?.name||(c==='w'?'Beyaz':'Siyah');
-const myColor=()=>{ if(!G) return null; if(local) return G.turn; if(G.players?.w?.id===uid) return 'w'; if(G.players?.b?.id===uid) return 'b'; return null; };
+const myColor=()=>{ if(!G) return null; if(local) return (G.ai&&G.turn===G.ai)?null:G.turn; if(G.players?.w?.id===uid) return 'w'; if(G.players?.b?.id===uid) return 'b'; return null; };
 
 function commit(patch){
   G={...G,...patch,rev:(G.rev||0)+1,updated:Date.now()};
   render();
-  if(local){ store.set('tavla-local',JSON.stringify(G)); return; }
+  if(local){ store.set(G.ai?'tavla-ai':'tavla-local',JSON.stringify(G)); return; }
   const ref=db.doc('games/'+gid), body={...patch,rev:G.rev,updated:G.updated};
   wq=wq.then(()=>ref.update(body)).catch(err=>{
     if(err?.code==='permission-denied'){ readOnly=true; setStatus('Bu masaya yazılamadı. Firebase kuralları ayarlanmamış olabilir.'); }
@@ -246,6 +247,7 @@ function commit(patch){
 }
 
 function doRoll(){
+  aiPlan=null;
   const d=[roll1(),roll1()];
   undo=[]; sel=null; rolling=true; setTimeout(()=>{rolling=false;render();},500);
   const left=expand(d);
@@ -293,6 +295,17 @@ function tap(pt){
 }
 $('bwrap').addEventListener('click',e=>{ const h=e.target.closest('[data-pt]'); if(h) tap(h.dataset.pt); });
 
+/* ---------- Bilgisayar ---------- */
+function aiTurn(){ return local&&G&&G.ai&&G.turn===G.ai&&(G.phase==='roll'||G.phase==='move'); }
+function scheduleAI(){ if(aiTurn()&&!aiTimer) aiTimer=setTimeout(aiStep,G.phase==='roll'?800:600); }
+function aiStep(){
+  aiTimer=null; if(!aiTurn()) return;
+  if(G.phase==='roll'){ doRoll(); return; }
+  if(!aiPlan) aiPlan=T.bestMoves(G.s,G.turn,G.left);
+  if(aiPlan.length) doMove(aiPlan.shift());
+  else { aiPlan=null; doConfirm(); }
+}
+
 /* ---------- Görünüm ---------- */
 function setStatus(t){ $('status').textContent=t; }
 function strip(el,c){
@@ -312,7 +325,7 @@ function render(){
   const targets=sel!=null?new Set(L.filter(m=>fromKey(m,c)===sel).map(m=>toKey(m,c))):null;
   $('bwrap').innerHTML=boardSVG({s:G.s,bottom,dice:G.phase==='move'?G.dice:null,left:G.left,diceSide:G.turn===bottom?'bottom':'top',sel,targets,sources:sel==null?sources:null,interactive:L.length>0,rolling});
   strip($('sTop'),other(bottom)); strip($('sBot'),bottom);
-  $('codeChip').innerHTML=local?'Bu telefonda':`Masa kodu <b></b> · ${G.target} sayılık maç`;
+  $('codeChip').innerHTML=local?(G.ai?'Bilgisayara karşı':'Bu telefonda'):`Masa kodu <b></b> · ${G.target} sayılık maç`;
   if(!local) $('codeChip').querySelector('b').textContent=gid;
 
   let st='', acts=[];
@@ -321,7 +334,7 @@ function render(){
     if(me==='w'){ st=`Rakip bekleniyor. Linki arkadaşına gönder ya da masa kodunu söyle: ${gid}`; acts.push(['share','Linki paylaş',true]); }
     else if(!G.players?.b){ st=`${nm('w')} seni bekliyor.`; acts.push(['sit','Masaya otur',true]); }
   } else if(G.phase==='roll'){
-    st=(G.msg?G.msg+' ':'')+(local?`${nm(c)}, zar at.`:myTurn?'Sıra sende, zar at.':`Sıra ${nm(c)}'de.`);
+    st=(G.msg?G.msg+' ':'')+(local&&!G.ai?`${nm(c)}, zar at.`:myTurn?'Sıra sende, zar at.':local?`${nm(c)} düşünüyor…`:`Sıra ${nm(c)}'de.`);
     if(myTurn) acts.push(['roll','Zar at',true]);
   } else if(G.phase==='move'){
     if(myTurn){
@@ -340,6 +353,7 @@ function render(){
   if(!me&&!local&&G.phase!=='waiting') st='İzliyorsun. '+st;
   if(readOnly) st='Bu masaya yazılamadı. Firebase kuralları ayarlanmamış olabilir.';
   setStatus(st);
+  scheduleAI();
   $('acts').innerHTML=acts.map(([a,t,main,dis])=>`<button data-a="${a}" class="${main?'main':''}" ${dis?'disabled':''}>${t}</button>`).join('');
 }
 $('acts').addEventListener('click',async e=>{
@@ -403,26 +417,26 @@ function openGame(code){
 }
 
 /* ---------- Yerel ---------- */
-function loadLocal(){ try{ return JSON.parse(store.get('tavla-local')||'null'); }catch(e){ return null; } }
-function openLocal(saved){
-  local=true; gid=null; sel=null; undo=[]; readOnly=false;
+function loadLocal(ai){ try{ return JSON.parse(store.get(ai?'tavla-ai':'tavla-local')||'null'); }catch(e){ return null; } }
+function openLocal(saved,ai){
+  local=true; gid=null; sel=null; undo=[]; readOnly=false; aiPlan=null;
   if(saved) G=saved;
-  else { const players={w:{id:'w',name:myName()},b:{id:'b',name:'Misafir'}}; G={players,target,...newMatchFields()}; Object.assign(G,opening({w:players.w.name,b:players.b.name})); }
+  else { const players={w:{id:'w',name:myName()},b:{id:'b',name:ai?'Bilgisayar':'Misafir'}}; G={players,target,ai:ai?'b':null,...newMatchFields()}; Object.assign(G,opening({w:players.w.name,b:players.b.name})); }
   showGame(); render();
 }
 
 /* ---------- Ekranlar ---------- */
 function showGame(){ $('lobby').classList.add('hide'); $('game').classList.remove('hide'); scrollTo(0,0); }
-function showLobby(){ if(unsubGame){ unsubGame(); unsubGame=null; } G=null; local=false; $('game').classList.add('hide'); $('lobby').classList.remove('hide'); }
+function showLobby(){ clearTimeout(aiTimer); aiTimer=null; aiPlan=null; if(unsubGame){ unsubGame(); unsubGame=null; } G=null; local=false; $('game').classList.add('hide'); $('lobby').classList.remove('hide'); }
 function route(){
   const h=location.hash.slice(1);
   if(/^g-[A-Z0-9]{5}$/.test(h)) openGame(h.slice(2));
-  else if(h==='yerel'){ openLocal(freshLocal?null:(G&&local?G:loadLocal())); freshLocal=false; }
+  else if(h==='yerel'||h==='bilgisayar'){ const ai=h==='bilgisayar'; openLocal(freshLocal?null:(G&&local&&!!G.ai===ai?G:loadLocal(ai)),ai); freshLocal=false; }
   else showLobby();
 }
 $('back').addEventListener('click',()=>{ location.hash=''; if(location.hash) return; showLobby(); });
 $('newOnline').addEventListener('click',createOnline);
-$('newLocal').addEventListener('click',()=>{ if(location.hash==='#yerel') openLocal(null); else { freshLocal=true; location.hash='yerel'; } });
+for(const [b,h] of [['newLocal','yerel'],['newAI','bilgisayar']]) $(b).addEventListener('click',()=>{ if(location.hash==='#'+h) openLocal(null,h==='bilgisayar'); else { freshLocal=true; location.hash=h; } });
 $('join').addEventListener('click',()=>{ const c=$('code').value.trim().toUpperCase(); if(/^[A-Z0-9]{5}$/.test(c)) location.hash='g-'+c; else note('Masa kodu 5 karakter olmalı.'); });
 addEventListener('hashchange',route);
 

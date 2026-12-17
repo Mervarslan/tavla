@@ -99,5 +99,67 @@
     return s.off[o] === 0 ? 2 : 1;
   }
 
-  root.Tavla = { start, clone, legal, apply, pips, result };
+  // ---- Bilgisayar rakip ----
+  // Zarla oynanabilecek tüm tam hamle dizileri (kurallara uygun), bitiş durumuna göre tekilleştirilmiş.
+  function sequences(s, c, dice) {
+    const out = new Map(); let best = 0;
+    (function rec(v, ds, moves) {
+      if (moves.length > best) { best = moves.length; out.clear(); }
+      if (moves.length === best) {
+        const k = v.p.join(',') + '|' + v.bar + '|' + v.off + '|' + v.obar + '|' + (moves[0] ? moves[0].die : '');
+        if (!out.has(k)) out.set(k, { v, moves });
+      }
+      if (!ds.length) return;
+      const tried = new Set();
+      for (let k = 0; k < ds.length; k++) {
+        const d = ds[k]; if (tried.has(d)) continue; tried.add(d);
+        const rest = ds.slice(0, k).concat(ds.slice(k + 1));
+        for (const m of single(v, d)) rec(applyV(v, m), rest, moves.concat([{ from: m.from, to: m.to, die: d }]));
+      }
+    })(view(s, c), dice, []);
+    let list = [...out.values()];
+    if (best === 1 && dice.length === 2 && dice[0] !== dice[1]) {
+      const big = Math.max(...dice);
+      if (list.some(x => x.moves[0].die === big)) list = list.filter(x => x.moves[0].die === big);
+    }
+    return list;
+  }
+
+  // Oynayanın gözünden pozisyon puanı (büyük = iyi).
+  function evaluate(v) {
+    let my = v.bar * 25, op = v.obar * 25;
+    for (let i = 1; i <= 24; i++) { if (v.p[i] > 0) my += v.p[i] * i; else if (v.p[i] < 0) op += -v.p[i] * (25 - i); }
+    let maxMine = v.bar ? 25 : 0; for (let i = 24; i >= 1; i--) if (v.p[i] > 0) { maxMine = Math.max(maxMine, i); break; }
+    let minOpp = v.obar ? 0 : 25; for (let i = 1; i <= 24; i++) if (v.p[i] < 0) { minOpp = i; break; }
+    if (minOpp >= maxMine) return -my + v.off * 3; // temas yok: yarış
+    let sc = (op - my) + v.off * 3 + v.obar * 8 - v.bar * 5;
+    let run = 0;
+    for (let i = 1; i <= 24; i++) {
+      const n = v.p[i];
+      if (n >= 2) {
+        sc += i <= 6 ? 4 : i <= 9 ? 3 : i >= 19 ? 2.5 : 1.5;
+        run++; if (run >= 3) sc += run * 1.5;
+      } else run = 0;
+      if (n === 1) {
+        let shots = 0;
+        for (let j = Math.max(0, i - 12); j < i; j++) {
+          const has = j === 0 ? v.obar > 0 : v.p[j] < 0;
+          if (has) shots += (i - j) <= 6 ? 2 : 1;
+        }
+        if (shots) sc -= (2 + Math.min(shots, 8) * 1.5) * (i <= 12 ? 1.3 : 1);
+      }
+    }
+    return sc;
+  }
+
+  // En iyi hamle dizisi (gerçek koordinatlarda).
+  function bestMoves(s, c, dice) {
+    const list = sequences(s, c, dice);
+    if (!list.length || !list[0].moves.length) return [];
+    let top = null, topScore = -Infinity;
+    for (const x of list) { const sc = evaluate(x.v) + Math.random() * 0.3; if (sc > topScore) { topScore = sc; top = x; } }
+    return top.moves.map(m => ({ from: real(c, m.from), to: real(c, m.to), die: m.die }));
+  }
+
+  root.Tavla = { start, clone, legal, apply, pips, result, bestMoves };
 })(typeof window !== 'undefined' ? window : globalThis);
