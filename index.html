@@ -90,6 +90,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .strip .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .strip .sc{font-family:"Yeseva One",serif;font-size:26px;color:var(--gold);line-height:1}
 .strip .st{font-size:13px;color:var(--mute);text-align:right}
+.strip .tm{font-size:14px;font-weight:700;background:#0f2b22;border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+.strip .tm:empty{display:none}.strip .tm.low{background:var(--red);color:#fff}
 #bwrap{margin:8px 0;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #bwrap svg{display:block;width:100%;height:auto}
 #status{min-height:48px;font-size:17px;margin:6px 2px 10px}
@@ -117,7 +119,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="engine.js"></script>
+<script src="engine.js?v=4"></script>
 <script>
 {
 const T = window.Tavla;
@@ -216,7 +218,8 @@ $('hero').innerHTML=boardSVG({s:T.start(),bottom:'w',dice:[6,5],left:[6,5],diceS
 let db=null, uid=store.get('tavla-uid'), dbReady=false;
 if(!uid){ uid='a'+Math.random().toString(36).slice(2,10); store.set('tavla-uid',uid); }
 let G=null, gid=null, local=false, unsubGame=null, sel=null, undo=[], rolling=false, wq=Promise.resolve(), readOnly=false;
-let target=5, freshLocal=false, aiTimer=null, aiPlan=null;
+const TURN=25000;
+let target=5, freshLocal=false, autoBusy=false, aiTimer=null, aiPlan=null;
 
 $('nick').value=store.get('tavla-nick')||'';
 $('nick').addEventListener('input',()=>store.set('tavla-nick',$('nick').value.trim()));
@@ -230,7 +233,7 @@ function newMatchFields(){ return { s:T.start(), score:{w:0,b:0}, phase:'roll', 
 function opening(names){
   let a,b; do{ a=roll1(); b=roll1(); }while(a===b);
   const t=a>b?'w':'b';
-  return { turn:t, msg:`Açılış zarı: ${names.w} ${a} · ${names.b} ${b}. ${t==='w'?names.w:names.b} başlıyor.` };
+  return { turn:t, deadline:Date.now()+TURN, msg:`Açılış zarı: ${names.w} ${a} · ${names.b} ${b}. ${t==='w'?names.w:names.b} başlıyor.` };
 }
 const nm=c=>G?.players?.[c]?.name||(c==='w'?'Beyaz':'Siyah');
 const myColor=()=>{ if(!G) return null; if(local) return (G.ai&&G.turn===G.ai)?null:G.turn; if(G.players?.w?.id===uid) return 'w'; if(G.players?.b?.id===uid) return 'b'; return null; };
@@ -264,7 +267,7 @@ function doMove(m){
   autoSelect();
 }
 function doUndo(){ const u=undo.pop(); if(!u) return; sel=null; commit({s:u.s,left:u.left}); autoSelect(); }
-function doConfirm(){ undo=[]; sel=null; commit({turn:other(G.turn),phase:'roll',dice:[],left:[],msg:''}); }
+function doConfirm(msg){ undo=[]; sel=null; commit({turn:other(G.turn),phase:'roll',dice:[],left:[],msg:typeof msg==='string'?msg:'',deadline:Date.now()+TURN}); }
 function finishGame(s,r){
   const w=G.turn, score={...G.score}; score[w]+=r;
   const done=score[w]>=G.target;
@@ -275,7 +278,7 @@ function finishGame(s,r){
     db.collection('results').add({w:G.players.w,b:G.players.b,winner:w,score,target:G.target,at:Date.now()}).catch(()=>{});
   }
 }
-function doNext(){ if(G.phase!=='over') return; commit({s:T.start(),turn:G.winner,phase:'roll',dice:[],left:[],gameNo:(G.gameNo||1)+1,msg:`${G.gameNo+1}. oyun: ${nm(G.winner)} başlıyor.`}); }
+function doNext(){ if(G.phase!=='over') return; commit({s:T.start(),turn:G.winner,phase:'roll',dice:[],left:[],deadline:Date.now()+TURN,gameNo:(G.gameNo||1)+1,msg:`${G.gameNo+1}. oyun: ${nm(G.winner)} başlıyor.`}); }
 function doRematch(){ const o=opening({w:nm('w'),b:nm('b')}); commit({...newMatchFields(),...o}); }
 
 function legalNow(){ return (G&&G.phase==='move'&&myColor()===G.turn&&!readOnly)?T.legal(G.s,G.turn,G.left):[]; }
@@ -301,10 +304,39 @@ function scheduleAI(){ if(aiTurn()&&!aiTimer) aiTimer=setTimeout(aiStep,G.phase=
 function aiStep(){
   aiTimer=null; if(!aiTurn()) return;
   if(G.phase==='roll'){ doRoll(); return; }
-  if(!aiPlan) aiPlan=T.bestMoves(G.s,G.turn,G.left);
+  if(!aiPlan){ try{ aiPlan=T.bestMoves(G.s,G.turn,G.left); }catch(e){ aiPlan=null; } }
+  if(!aiPlan){ const L=T.legal(G.s,G.turn,G.left); if(L.length) doMove(L[0]); else doConfirm(); return; }
   if(aiPlan.length) doMove(aiPlan.shift());
   else { aiPlan=null; doConfirm(); }
 }
+
+/* ---------- Süre: 25 sn, dolunca ilk geçerli hamle ---------- */
+function timerActive(){ return G&&(G.phase==='roll'||G.phase==='move')&&!(local&&G.ai&&G.turn===G.ai); }
+function autoPlay(){
+  if(autoBusy) return; autoBusy=true;
+  try{
+    sel=null; const who=nm(G.turn);
+    if(G.phase==='roll') doRoll();
+    let guard=0;
+    while(G.phase==='move'&&guard++<6){
+      const L=T.legal(G.s,G.turn,G.left);
+      if(!L.length){ doConfirm(`${who} için süre doldu, otomatik oynandı.`); break; }
+      doMove(L[0]);
+    }
+  } finally { autoBusy=false; }
+}
+setInterval(()=>{
+  if(!G||$('game').classList.contains('hide')) return;
+  const el=document.querySelector('.strip.on .tm');
+  if(!timerActive()){ if(el) el.textContent=''; return; }
+  if(!G.deadline) G.deadline=Date.now()+TURN;
+  const left=G.deadline-Date.now(), sec=Math.max(0,Math.ceil(left/1000));
+  if(el){ el.textContent=sec+' sn'; el.classList.toggle('low',sec<=5); }
+  if(left>0||readOnly) return;
+  const me=myColor();
+  // Sıradaki oyuncu kendi bitirir; telefonu kapalıysa 8 sn sonra rakibin telefonu bitirir.
+  if(local||me===G.turn||(me&&left<-8000)) autoPlay();
+},250);
 
 /* ---------- Görünüm ---------- */
 function setStatus(t){ $('status').textContent=t; }
@@ -312,7 +344,7 @@ function strip(el,c){
   const on=G.turn===c&&(G.phase==='roll'||G.phase==='move');
   el.className='strip'+(on?' on':'');
   const seated=!!G.players?.[c];
-  el.innerHTML=`<span class="pc ${c}"></span><span class="nm"></span><span class="st"></span><span class="sc"></span>`;
+  el.innerHTML=`<span class="pc ${c}"></span><span class="nm"></span><span class="tm"></span><span class="st"></span><span class="sc"></span>`;
   el.querySelector('.nm').textContent=seated?nm(c):'Bekleniyor…';
   el.querySelector('.st').textContent=`${T.pips(G.s,c)} pip · ${G.s.off[c]}/15`;
   el.querySelector('.sc').textContent=G.score?.[c]??0;
@@ -392,7 +424,7 @@ async function sitDown(){
       if(!d||d.players?.b) throw {code:'full'};
       const players={w:d.players.w,b:{id:uid,name:myName()}};
       const o=opening({w:players.w.name,b:players.b.name});
-      const patch={players,phase:'roll',turn:o.turn,msg:o.msg,rev:(d.rev||0)+1,updated:Date.now()};
+      const patch={players,phase:'roll',turn:o.turn,msg:o.msg,deadline:o.deadline,rev:(d.rev||0)+1,updated:Date.now()};
       tx.update(ref,patch); res={...d,...patch};
     });
     G=res; render();
