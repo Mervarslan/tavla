@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Masalar: siteye giren herkes (anonim oturumla) okuyup oynayabilir,
+    // masayı sadece açan kişi silebilir.
+    match /games/{id} {
+      allow read, create, update: if request.auth != null;
+      allow delete: if request.auth != null && resource.data.players.w.id == request.auth.uid;
+    }
+    // Biten maçlar: eklenebilir, değiştirilemez.
+    match /results/{id} {
+      allow read, create: if request.auth != null;
+    }
+  }
+}

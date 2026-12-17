@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavla</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#163a2e;--bg2:#1d4739;--line:#2e5c4b;--ink:#f3ead7;--mute:#b9c9bd;--gold:#e0b04f;--red:#c0402f;--wood:#4a2b18}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Yeseva One",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.main{background:var(--gold);color:#22170c;border-color:var(--gold);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input{min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:#0f2b22;padding:0 14px;width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#lobby .top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:center}
+#lobby h1{font-size:clamp(40px,8vw,64px);color:var(--gold)}
+#lobby .lead{color:var(--mute);margin:8px 0 16px}
+.panel{background:var(--bg2);border-radius:16px;padding:16px;margin-bottom:16px}
+.panel h2{font-size:24px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg button{min-width:52px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#1a1410;border-color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ul.list li:first-child{border-top:0}
+.small{font-size:14px;color:var(--mute)}
+.note{background:#0f2b22;border-radius:12px;padding:12px 14px;color:var(--mute);font-size:14px;margin-top:12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:14px;border-top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:760px){#lobby .top{grid-template-columns:1fr}#hero{order:2}}
+@media(max-width:600px){#game{padding:10px 6px}}
+</style>
+<main id="lobby" class="wrap">
+  <div class="top">
+    <div id="hero"></div>
+    <div>
+      <h1>Tavla</h1>
+      <p class="lead">Masanı aç, kodu arkadaşına gönder, herkes kendi telefonundan oynasın. Mars 2 sayı.</p>
+      <div class="panel">
+        <label for="nick">Adın</label>
+        <input id="nick" maxlength="20" placeholder="Örn. Mehmet" autocomplete="nickname">
+        <label style="margin-top:14px">Maç kaç sayıya?</label>
+        <div class="row seg" id="target">
+          <button data-t="1" aria-pressed="false">1</button><button data-t="3" aria-pressed="false">3</button><button data-t="5" aria-pressed="true">5</button><button data-t="7" aria-pressed="false">7</button>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="main" id="newOnline">Online masa aç</button>
+          <button id="newLocal">Bu telefonda iki kişi</button>
+        </div>
+        <label for="code" style="margin-top:14px">Masa koduyla katıl</label>
+        <div class="row"><input id="code" maxlength="5" placeholder="Örn. K7M2Q" style="flex:1;text-transform:uppercase;min-width:140px"><button id="join">Katıl</button></div>
+        <div class="note hide" id="dbNote"></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid2">
+    <section class="panel"><h2>Masalar</h2><ul class="list" id="tables"><li class="small">Yükleniyor…</li></ul></section>
+    <section class="panel"><h2>Skor tablosu</h2><div id="board"><p class="small">Yükleniyor…</p></div></section>
+  </div>
+  <section class="panel"><h2>Son maçlar</h2><ul class="list" id="recent"><li class="small">Henüz biten maç yok.</li></ul></section>
+</main>
+
+<style>
+#game{max-width:860px}
+#game .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.chip{background:var(--bg2);border-radius:999px;padding:6px 14px;font-size:14px}
+.chip b{letter-spacing:.08em;color:var(--gold)}
+.strip{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--bg2);border:2px solid transparent}
+.strip.on{border-color:var(--gold)}
+.strip .pc{width:26px;height:26px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.strip .pc.w{background:#f3ead7}.strip .pc.b{background:#2a1a14;border:2px solid #6b4a36}
+.strip .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip .sc{font-family:"Yeseva One",serif;font-size:26px;color:var(--gold);line-height:1}
+.strip .st{font-size:13px;color:var(--mute);text-align:right}
+#bwrap{margin:8px 0;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#bwrap svg{display:block;width:100%;height:auto}
+#status{min-height:48px;font-size:17px;margin:6px 2px 10px}
+#acts{display:flex;gap:8px;flex-wrap:wrap}
+#acts button{flex:1 1 130px}
+.hitp{cursor:pointer}
+@keyframes shake{0%{transform:rotate(0)}25%{transform:rotate(-12deg)}50%{transform:rotate(10deg)}75%{transform:rotate(-6deg)}100%{transform:rotate(0)}}
+.rolling .die{animation:shake .45s ease-out;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.tg{animation:pulse 1.2s infinite}
+</style>
+<main id="game" class="wrap hide">
+  <div class="bar">
+    <button id="back">← Masalar</button>
+    <span class="chip" id="codeChip"></span>
+  </div>
+  <div class="strip" id="sTop"></div>
+  <div id="bwrap"></div>
+  <div class="strip" id="sBot"></div>
+  <p id="status" aria-live="polite"></p>
+  <div id="acts"></div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const T = window.Tavla;
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const other = c => c === 'w' ? 'b' : 'w';
+const expand = d => d[0] === d[1] ? [d[0], d[0], d[0], d[0]] : [d[0], d[1]];
+const roll1 = () => 1 + Math.floor(Math.random() * 6);
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+
+/* ---------- Tahta çizimi ---------- */
+const W=1000,H=800,F=22,TRX=904,TRW=74,LX0=22,LX1=428,RX0=484,RX1=890,Y0=22,Y1=778,TH=310,R=30;
+const PW=(LX1-LX0)/6, BX=(LX1+RX0)/2;
+function slotX(k){
+  if(k<=6) return RX1-(k-.5)*PW;
+  if(k<=12) return LX1-(k-6.5)*PW;
+  if(k<=18) return LX0+(k-12.5)*PW;
+  return RX0+(k-18.5)*PW;
+}
+const PIPS={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]};
+function die(x,y,s,v,used){
+  const q=s*.27;
+  return `<g class="die" opacity="${used?.3:1}"><rect x="${x-s/2}" y="${y-s/2}" width="${s}" height="${s}" rx="${s*.18}" fill="#f7f0e0" stroke="#8a6a3a" stroke-width="3"/>`+
+    PIPS[v].map(([a,b])=>`<circle cx="${x+a*q}" cy="${y+b*q}" r="${s*.09}" fill="#2a1a14"/>`).join('')+`</g>`;
+}
+function checker(x,y,c,hl,label){
+  const f=c==='w'?'#f3ead7':'#2a1a14', st=c==='w'?'#b8a27a':'#6b4a36', in2=c==='w'?'#ddd0b4':'#3d281e';
+  return `<g><circle cx="${x}" cy="${y+3}" r="${R}" fill="rgba(0,0,0,.35)"/><circle cx="${x}" cy="${y}" r="${R}" fill="${f}" stroke="${hl?'#e0b04f':st}" stroke-width="${hl?6:3}"/><circle cx="${x}" cy="${y}" r="${R*.6}" fill="none" stroke="${in2}" stroke-width="3"/>`+
+    (label?`<text x="${x}" y="${y+8}" text-anchor="middle" font-size="24" font-weight="700" fill="${c==='w'?'#2a1a14':'#f3ead7'}" font-family="Rubik,sans-serif">${label}</text>`:'')+`</g>`;
+}
+// o: {s, bottom:'w'|'b', dice, left, diceSide:'bottom'|'top'|null, sel, targets:Set, sources:Set, rolling}
+let svgN=0;
+function boardSVG(o){
+  const u='b'+(++svgN), s=o.s, flip=o.bottom==='b', top=other(o.bottom);
+  const disp=i=>flip?25-i:i;
+  let g=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tavla tahtası">`;
+  g+=`<defs><linearGradient id="${u}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5c3720"/><stop offset="1" stop-color="#3a2112"/></linearGradient>
+  <linearGradient id="${u}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4a867"/><stop offset=".5" stop-color="#c79a5b"/><stop offset="1" stop-color="#d4a867"/></linearGradient></defs>`;
+  g+=`<rect width="${W}" height="${H}" rx="26" fill="url(#${u}w)"/>`;
+  g+=`<rect x="${LX0}" y="${Y0}" width="${LX1-LX0}" height="${Y1-Y0}" fill="url(#${u}f)"/><rect x="${RX0}" y="${Y0}" width="${RX1-RX0}" height="${Y1-Y0}" fill="url(#${u}f)"/>`;
+  g+=`<rect x="${TRX}" y="${Y0}" width="${TRW}" height="${Y1-Y0}" rx="8" fill="#2c180c"/>`;
+  g+=`<rect x="${LX0-6}" y="${Y0-6}" width="${RX1-LX0+12}" height="${Y1-Y0+12}" fill="none" stroke="#d6a64a" stroke-width="2" opacity=".7"/>`;
+  // haneler
+  for(let k=1;k<=24;k++){
+    const x=slotX(k), t=k>=13, col=(k%2)?'#8e2a1f':'#1f4a37';
+    const y0=t?Y0:Y1, y1=t?Y0+TH:Y1-TH;
+    g+=`<polygon points="${x-PW/2+3},${y0} ${x+PW/2-3},${y0} ${x},${y1}" fill="${col}"/>`;
+    g+=`<polygon points="${x-PW/2+12},${y0} ${x+PW/2-12},${y0} ${x},${t?y1-46:y1+46}" fill="none" stroke="#d6a64a" stroke-width="1.5" opacity=".45"/>`;
+  }
+  // seçim ve hedefler
+  if(o.sel!=null && o.sel!=='bar'){ const k=disp(o.sel),x=slotX(k),t=k>=13; g+=`<rect x="${x-PW/2}" y="${t?Y0:Y1-TH-40}" width="${PW}" height="${TH+40}" fill="#e0b04f" opacity=".22"/>`; }
+  if(o.targets) for(const tp of o.targets){
+    if(tp==='off'){ g+=`<rect class="tg" x="${TRX+3}" y="${Y1-330}" width="${TRW-6}" height="327" rx="8" fill="none" stroke="#e0b04f" stroke-width="5"/>`; continue; }
+    const k=disp(tp),x=slotX(k),t=k>=13,n=Math.min(Math.abs(s.p[tp]),5);
+    const y=t?Y0+R+2+n*62:Y1-R-2-n*62;
+    g+=`<circle class="tg" cx="${x}" cy="${y}" r="${R-4}" fill="#e0b04f" opacity=".7" stroke="#fff3cf" stroke-width="3"/>`;
+  }
+  // pullar
+  for(let i=1;i<=24;i++){
+    const v=s.p[i]; if(!v) continue;
+    const c=v>0?'w':'b', n=Math.abs(v), k=disp(i), x=slotX(k), t=k>=13;
+    const sp=n>5?(TH-2*R)/(n-1):62;
+    for(let j=0;j<n;j++){
+      const y=t?Y0+R+2+j*sp:Y1-R-2-j*sp, last=j===n-1;
+      g+=checker(x,y,c,last&&(o.sources?.has(i)||o.sel===i),last&&n>5?n:'');
+    }
+  }
+  // bar
+  for(const [c,dir] of [[o.bottom,1],[top,-1]]){
+    const n=s.bar[c];
+    for(let j=0;j<n;j++){ const y=H/2+dir*(R+14+j*Math.min(62,250/Math.max(n,1))); g+=checker(BX,y,c,j===n-1&&c===o.bottom&&(o.sources?.has('bar')||o.sel==='bar'),j===n-1&&n>1?n:''); }
+  }
+  // toplanan pullar
+  for(const [c,bot] of [[o.bottom,true],[top,false]]){
+    const n=s.off[c];
+    for(let j=0;j<n;j++){ const y=bot?Y1-6-(j+1)*20:Y0+6+j*20; g+=`<rect x="${TRX+9}" y="${y}" width="${TRW-18}" height="16" rx="4" fill="${c==='w'?'#f3ead7':'#2a1a14'}" stroke="${c==='w'?'#b8a27a':'#7a5a44'}" stroke-width="2"/>`; }
+    if(n) g+=`<text x="${TRX+TRW/2}" y="${bot?Y1-14-n*20:Y0+30+n*20}" text-anchor="middle" font-size="22" fill="#e0b04f" font-family="Rubik,sans-serif" font-weight="700">${n}</text>`;
+  }
+  // zarlar
+  if(o.dice&&o.dice.length&&o.diceSide){
+    const all=expand(o.dice), lf=(o.left||[]).slice(), sz=all.length>2?56:72, gap=sz+14;
+    const cx=o.diceSide==='bottom'?(RX0+RX1)/2:(LX0+LX1)/2, x0=cx-(all.length-1)*gap/2;
+    g+=`<g class="${o.rolling?'rolling':''}">`+all.map((v,k)=>{ const i=lf.indexOf(v); const used=i<0; if(!used) lf.splice(i,1); return die(x0+k*gap,H/2,sz,v,used); }).join('')+`</g>`;
+  }
+  // dokunma alanları
+  if(o.interactive){
+    for(let i=1;i<=24;i++){ const k=disp(i),x=slotX(k),t=k>=13; g+=`<rect class="hitp" data-pt="${i}" x="${x-PW/2}" y="${t?Y0:H/2}" width="${PW}" height="${H/2-Y0}" fill="transparent"/>`; }
+    g+=`<rect class="hitp" data-pt="bar" x="${LX1}" y="${Y0}" width="${RX0-LX1}" height="${Y1-Y0}" fill="transparent"/>`;
+    g+=`<rect class="hitp" data-pt="off" x="${TRX}" y="${Y0}" width="${TRW}" height="${Y1-Y0}" fill="transparent"/>`;
+  }
+  return g+'</svg>';
+}
+$('hero').innerHTML=boardSVG({s:T.start(),bottom:'w',dice:[6,5],left:[6,5],diceSide:'bottom'});
+
+/* ---------- Durum ---------- */
+let db=null, uid=store.get('tavla-uid'), dbReady=false;
+if(!uid){ uid='a'+Math.random().toString(36).slice(2,10); store.set('tavla-uid',uid); }
+let G=null, gid=null, local=false, unsubGame=null, sel=null, undo=[], rolling=false, wq=Promise.resolve(), readOnly=false;
+let target=5, freshLocal=false;
+
+$('nick').value=store.get('tavla-nick')||'';
+$('nick').addEventListener('input',()=>store.set('tavla-nick',$('nick').value.trim()));
+const myName=()=>$('nick').value.trim()||'Oyuncu';
+$('target').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; target=+b.dataset.t; for(const x of $('target').children) x.setAttribute('aria-pressed',x===b); });
+
+function note(t){ $('dbNote').textContent=t; $('dbNote').classList.toggle('hide',!t); }
+
+/* ---------- Oyun mantığı ---------- */
+function newMatchFields(){ return { s:T.start(), score:{w:0,b:0}, phase:'roll', dice:[], left:[], gameNo:1, winner:null, msg:'' }; }
+function opening(names){
+  let a,b; do{ a=roll1(); b=roll1(); }while(a===b);
+  const t=a>b?'w':'b';
+  return { turn:t, msg:`Açılış zarı: ${names.w} ${a} · ${names.b} ${b}. ${t==='w'?names.w:names.b} başlıyor.` };
+}
+const nm=c=>G?.players?.[c]?.name||(c==='w'?'Beyaz':'Siyah');
+const myColor=()=>{ if(!G) return null; if(local) return G.turn; if(G.players?.w?.id===uid) return 'w'; if(G.players?.b?.id===uid) return 'b'; return null; };
+
+function commit(patch){
+  G={...G,...patch,rev:(G.rev||0)+1,updated:Date.now()};
+  render();
+  if(local){ store.set('tavla-local',JSON.stringify(G)); return; }
+  const ref=db.doc('games/'+gid), body={...patch,rev:G.rev,updated:G.updated};
+  wq=wq.then(()=>ref.update(body)).catch(err=>{
+    if(err?.code==='permission-denied'){ readOnly=true; setStatus('Bu masaya yazılamadı. Firebase kuralları ayarlanmamış olabilir.'); }
+    else setStatus('Kaydedilemedi, bağlantını kontrol et.');
+  });
+}
+
+function doRoll(){
+  const d=[roll1(),roll1()];
+  undo=[]; sel=null; rolling=true; setTimeout(()=>{rolling=false;render();},500);
+  const left=expand(d);
+  const can=T.legal(G.s,G.turn,left).length>0;
+  commit({dice:d,left,phase:'move',msg:can?'':`${nm(G.turn)} ${d[0]}-${d[1]} attı, oynayacak hamle yok.`});
+}
+function doMove(m){
+  undo.push({s:G.s,left:G.left});
+  const s=T.apply(G.s,G.turn,m), left=G.left.slice(); left.splice(left.indexOf(m.die),1);
+  sel=null;
+  const r=T.result(s,G.turn);
+  if(r){ finishGame(s,r); return; }
+  commit({s,left});
+  autoSelect();
+}
+function doUndo(){ const u=undo.pop(); if(!u) return; sel=null; commit({s:u.s,left:u.left}); autoSelect(); }
+function doConfirm(){ undo=[]; sel=null; commit({turn:other(G.turn),phase:'roll',dice:[],left:[],msg:''}); }
+function finishGame(s,r){
+  const w=G.turn, score={...G.score}; score[w]+=r;
+  const done=score[w]>=G.target;
+  const txt=`${nm(w)} ${r===2?'mars yaptı! +2':'oyunu aldı. +1'}`;
+  undo=[];
+  commit({s,left:[],score,winner:w,phase:done?'match':'over',msg:done?`${txt} Maçı ${score.w}-${score.b} ${nm(w)} kazandı!`:txt});
+  if(done && !local && db){
+    db.collection('results').add({w:G.players.w,b:G.players.b,winner:w,score,target:G.target,at:Date.now()}).catch(()=>{});
+  }
+}
+function doNext(){ if(G.phase!=='over') return; commit({s:T.start(),turn:G.winner,phase:'roll',dice:[],left:[],gameNo:(G.gameNo||1)+1,msg:`${G.gameNo+1}. oyun: ${nm(G.winner)} başlıyor.`}); }
+function doRematch(){ const o=opening({w:nm('w'),b:nm('b')}); commit({...newMatchFields(),...o}); }
+
+function legalNow(){ return (G&&G.phase==='move'&&myColor()===G.turn&&!readOnly)?T.legal(G.s,G.turn,G.left):[]; }
+const fromKey=(m,c)=>(m.from===(c==='w'?25:0))?'bar':m.from;
+const toKey=(m,c)=>(m.to===(c==='w'?0:25))?'off':m.to;
+function autoSelect(){ const L=legalNow(); const fr=new Set(L.map(m=>fromKey(m,G.turn))); if(fr.size===1) sel=[...fr][0]; render(); }
+
+function tap(pt){
+  const L=legalNow(); if(!L.length) return;
+  const c=G.turn, key=pt==='bar'||pt==='off'?pt:+pt;
+  if(sel!=null){
+    const opts=L.filter(m=>fromKey(m,c)===sel&&toKey(m,c)===key).sort((a,b)=>a.die-b.die);
+    if(opts.length){ doMove(opts[0]); return; }
+  }
+  if(L.some(m=>fromKey(m,c)===key)){ sel = sel===key?null:key; render(); return; }
+  sel=null; render();
+}
+$('bwrap').addEventListener('click',e=>{ const h=e.target.closest('[data-pt]'); if(h) tap(h.dataset.pt); });
+
+/* ---------- Görünüm ---------- */
+function setStatus(t){ $('status').textContent=t; }
+function strip(el,c){
+  const on=G.turn===c&&(G.phase==='roll'||G.phase==='move');
+  el.className='strip'+(on?' on':'');
+  const seated=!!G.players?.[c];
+  el.innerHTML=`<span class="pc ${c}"></span><span class="nm"></span><span class="st"></span><span class="sc"></span>`;
+  el.querySelector('.nm').textContent=seated?nm(c):'Bekleniyor…';
+  el.querySelector('.st').textContent=`${T.pips(G.s,c)} pip · ${G.s.off[c]}/15`;
+  el.querySelector('.sc').textContent=G.score?.[c]??0;
+}
+function render(){
+  if(!G){ return; }
+  const me=myColor(), bottom=local?'w':(me||'w');
+  const L=legalNow(), c=G.turn;
+  const sources=new Set(L.map(m=>fromKey(m,c)));
+  const targets=sel!=null?new Set(L.filter(m=>fromKey(m,c)===sel).map(m=>toKey(m,c))):null;
+  $('bwrap').innerHTML=boardSVG({s:G.s,bottom,dice:G.phase==='move'?G.dice:null,left:G.left,diceSide:G.turn===bottom?'bottom':'top',sel,targets,sources:sel==null?sources:null,interactive:L.length>0,rolling});
+  strip($('sTop'),other(bottom)); strip($('sBot'),bottom);
+  $('codeChip').innerHTML=local?'Bu telefonda':`Masa kodu <b></b> · ${G.target} sayılık maç`;
+  if(!local) $('codeChip').querySelector('b').textContent=gid;
+
+  let st='', acts=[];
+  const myTurn=me===c&&!readOnly;
+  if(G.phase==='waiting'){
+    if(me==='w'){ st=`Rakip bekleniyor. Linki arkadaşına gönder ya da masa kodunu söyle: ${gid}`; acts.push(['share','Linki paylaş',true]); }
+    else if(!G.players?.b){ st=`${nm('w')} seni bekliyor.`; acts.push(['sit','Masaya otur',true]); }
+  } else if(G.phase==='roll'){
+    st=(G.msg?G.msg+' ':'')+(local?`${nm(c)}, zar at.`:myTurn?'Sıra sende, zar at.':`Sıra ${nm(c)}'de.`);
+    if(myTurn) acts.push(['roll','Zar at',true]);
+  } else if(G.phase==='move'){
+    if(myTurn){
+      if(G.msg) st=G.msg;
+      else if(L.length) st=sel==null?'Oynatacağın pula dokun.':'Parlayan yere dokun.';
+      else st='Hamlen bitti. Onayla ya da geri al.';
+      acts.push(['undo','Geri al',false,!undo.length]);
+      acts.push(['confirm',L.length?'Onayla':(G.msg?'Sırayı geçir':'Onayla'),true,L.length>0]);
+    } else st=G.msg||`${nm(c)} oynuyor: ${G.dice.join('-')}`;
+  } else if(G.phase==='over'){
+    st=`${G.msg} Skor ${G.score.w}-${G.score.b}.`;
+    if(me||local) acts.push(['next','Sonraki oyun',true]);
+  } else if(G.phase==='match'){
+    st=G.msg; if(me||local) acts.push(['rematch','Rövanş',true]);
+  }
+  if(!me&&!local&&G.phase!=='waiting') st='İzliyorsun. '+st;
+  if(readOnly) st='Bu masaya yazılamadı. Firebase kuralları ayarlanmamış olabilir.';
+  setStatus(st);
+  $('acts').innerHTML=acts.map(([a,t,main,dis])=>`<button data-a="${a}" class="${main?'main':''}" ${dis?'disabled':''}>${t}</button>`).join('');
+}
+$('acts').addEventListener('click',async e=>{
+  const b=e.target.closest('button'); if(!b||b.disabled) return;
+  const a=b.dataset.a;
+  if(a==='roll') doRoll();
+  if(a==='undo') doUndo();
+  if(a==='confirm') doConfirm();
+  if(a==='next') doNext();
+  if(a==='rematch') doRematch();
+  if(a==='share'){
+    const url=location.origin+location.pathname+'#g-'+gid;
+    if(navigator.share){ try{ await navigator.share({title:'Tavla',text:'Tavla oynayalım mı? Masa kodu: '+gid,url}); return; }catch(err){ if(err?.name==='AbortError') return; } }
+    try{ await navigator.clipboard.writeText(url); b.textContent='Link kopyalandı'; }catch(err){ b.textContent=url; }
+  }
+  if(a==='sit') sitDown();
+});
+
+/* ---------- Online ---------- */
+const CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode=()=>Array.from({length:5},()=>CH[Math.floor(Math.random()*CH.length)]).join('');
+
+async function createOnline(){
+  if(!db){ note('Online bağlantı kurulamadı. Şimdilik "Bu telefonda iki kişi" ile oynayabilirsin.'); return; }
+  const code=newCode();
+  const doc={code,target,players:{w:{id:uid,name:myName()},b:null},...newMatchFields(),phase:'waiting',turn:'w',rev:0,created:Date.now(),updated:Date.now()};
+  try{ await db.doc('games/'+code).set(doc); location.hash='g-'+code; }
+  catch(err){ note(err?.code==='permission-denied'?'Bu masaya yazılamadı. Firebase kuralları ayarlanmamış olabilir.':'Masa açılamadı, tekrar dene.'); }
+}
+async function sitDown(){
+  const ref=db.doc('games/'+gid);
+  try{
+    let res=null;
+    await db.runTransaction(async tx=>{
+      const snap=await tx.get(ref); const d=snap.data();
+      if(!d||d.players?.b) throw {code:'full'};
+      const players={w:d.players.w,b:{id:uid,name:myName()}};
+      const o=opening({w:players.w.name,b:players.b.name});
+      const patch={players,phase:'roll',turn:o.turn,msg:o.msg,rev:(d.rev||0)+1,updated:Date.now()};
+      tx.update(ref,patch); res={...d,...patch};
+    });
+    G=res; render();
+  }catch(err){ setStatus(err?.code==='full'?'Bu masa doldu.':'Masaya oturulamadı, tekrar dene.'); }
+}
+function openGame(code){
+  if(unsubGame){ unsubGame(); unsubGame=null; }
+  local=false; gid=code; G=null; sel=null; undo=[]; readOnly=false;
+  showGame(); setStatus('Masa yükleniyor…'); $('bwrap').innerHTML=''; $('acts').innerHTML='';
+  if(!db){ setStatus('Online bağlantı kurulamadı.'); return; }
+  const timer=setTimeout(()=>{ if(!G) setStatus('Masaya ulaşılamıyor, bağlantını kontrol et.'); },10000);
+  unsubGame=db.doc('games/'+code).onSnapshot(snap=>{
+    if(!snap.exists){ if(!snap.metadata.fromCache){ clearTimeout(timer); setStatus(`${code} kodlu masa bulunamadı.`); } return; }
+    if(!snap.metadata.fromCache) clearTimeout(timer);
+    const d=snap.data();
+    if(G&&(d.rev||0)<(G.rev||0)) return; // kendi yazımız henüz gelmedi
+    const turnChanged=!G||G.turn!==d.turn||G.phase!==d.phase;
+    G={...d}; if(turnChanged){ undo=[]; sel=null; }
+    if(G.phase==='move'&&myColor()===G.turn&&sel==null){ const L=legalNow(); const fr=new Set(L.map(m=>fromKey(m,G.turn))); if(fr.size===1) sel=[...fr][0]; }
+    render();
+  },err=>{ clearTimeout(timer); setStatus('Masa okunamadı.'); });
+}
+
+/* ---------- Yerel ---------- */
+function loadLocal(){ try{ return JSON.parse(store.get('tavla-local')||'null'); }catch(e){ return null; } }
+function openLocal(saved){
+  local=true; gid=null; sel=null; undo=[]; readOnly=false;
+  if(saved) G=saved;
+  else { const players={w:{id:'w',name:myName()},b:{id:'b',name:'Misafir'}}; G={players,target,...newMatchFields()}; Object.assign(G,opening({w:players.w.name,b:players.b.name})); }
+  showGame(); render();
+}
+
+/* ---------- Ekranlar ---------- */
+function showGame(){ $('lobby').classList.add('hide'); $('game').classList.remove('hide'); scrollTo(0,0); }
+function showLobby(){ if(unsubGame){ unsubGame(); unsubGame=null; } G=null; local=false; $('game').classList.add('hide'); $('lobby').classList.remove('hide'); }
+function route(){
+  const h=location.hash.slice(1);
+  if(/^g-[A-Z0-9]{5}$/.test(h)) openGame(h.slice(2));
+  else if(h==='yerel'){ openLocal(freshLocal?null:(G&&local?G:loadLocal())); freshLocal=false; }
+  else showLobby();
+}
+$('back').addEventListener('click',()=>{ location.hash=''; if(location.hash) return; showLobby(); });
+$('newOnline').addEventListener('click',createOnline);
+$('newLocal').addEventListener('click',()=>{ if(location.hash==='#yerel') openLocal(null); else { freshLocal=true; location.hash='yerel'; } });
+$('join').addEventListener('click',()=>{ const c=$('code').value.trim().toUpperCase(); if(/^[A-Z0-9]{5}$/.test(c)) location.hash='g-'+c; else note('Masa kodu 5 karakter olmalı.'); });
+addEventListener('hashchange',route);
+
+/* ---------- Lobi listeleri ---------- */
+const phaseTxt={waiting:'Rakip bekliyor',roll:'Oynanıyor',move:'Oynanıyor',over:'Oyun arası',match:'Bitti'};
+function renderTables(docs){
+  const el=$('tables');
+  const rows=docs.map(s=>({id:s.id,...s.data()})).filter(d=>d.players&&(Date.now()-(d.updated||0))<7*864e5);
+  if(!rows.length){ el.innerHTML='<li class="small">Açık masa yok. Yukarıdan bir masa aç.</li>'; return; }
+  el.innerHTML='';
+  for(const d of rows){
+    const li=document.createElement('li'), mine=d.players.w?.id===uid||d.players.b?.id===uid;
+    const a=document.createElement('div'); const t=document.createElement('div'); t.style.fontWeight='700';
+    t.textContent=`${d.players.w?.name||'?'} – ${d.players.b?.name||'…'}`;
+    const s=document.createElement('div'); s.className='small';
+    s.textContent=`${d.id} · ${phaseTxt[d.phase]||''} · ${d.score?.w??0}-${d.score?.b??0} / ${d.target}`;
+    a.append(t,s);
+    const btn=document.createElement('button');
+    btn.textContent=mine?'Devam et':(d.phase==='waiting'?'Katıl':'İzle'); if(mine||d.phase==='waiting') btn.className='main';
+    btn.addEventListener('click',()=>location.hash='g-'+d.id);
+    const box=document.createElement('div'); box.className='row'; box.append(btn);
+    if(d.players.w?.id===uid&&(d.phase==='waiting'||d.phase==='match')){
+      const del=document.createElement('button'); del.textContent='Kaldır';
+      del.addEventListener('click',()=>db.doc('games/'+d.id).delete().catch(()=>{}));
+      box.append(del);
+    }
+    li.append(a,box); el.append(li);
+  }
+}
+function renderResults(docs){
+  const rs=docs.map(s=>s.data()).filter(r=>r&&r.w&&r.b);
+  const agg={};
+  for(const r of rs){
+    for(const c of ['w','b']){ const p=r[c]; const a=agg[p.id]||(agg[p.id]={name:p.name,m:0,win:0,pts:0}); if(!a.seen){a.name=p.name;a.seen=1;} a.m++; a.pts+=r.score[c]; if(r.winner===c) a.win++; }
+  }
+  const list=Object.values(agg).sort((a,b)=>b.win-a.win||b.pts-a.pts);
+  $('board').innerHTML=list.length?`<table><thead><tr><th>Oyuncu</th><th class="n">Maç</th><th class="n">Galibiyet</th><th class="n">Sayı</th></tr></thead><tbody>${list.map(a=>`<tr><td>${esc(a.name)}</td><td class="n">${a.m}</td><td class="n">${a.win}</td><td class="n">${a.pts}</td></tr>`).join('')}</tbody></table>`:'<p class="small">Henüz biten maç yok. İlk maçı bitirin, burada görünsün.</p>';
+  $('recent').innerHTML=rs.length?rs.slice(0,10).map(r=>{ const w=r[r.winner], l=r[other(r.winner)]; const dt=new Date(r.at); return `<li><span><b>${esc(w.name)}</b> ${r.score[r.winner]}-${r.score[other(r.winner)]} ${esc(l.name)}</span><span class="small">${dt.toLocaleDateString('tr-TR')} · ${r.target} sayılık</span></li>`; }).join(''):'<li class="small">Henüz biten maç yok.</li>';
+}
+
+/* ---------- Başlat ---------- */
+async function boot(){
+  route();
+  const lt=setTimeout(()=>{ if(!dbReady){ $('tables').innerHTML='<li class="small">Masalara şu an ulaşılamıyor.</li>'; } },10000);
+  const cfg=window.FIREBASE_CONFIG;
+  if(window.firebase&&cfg&&cfg.apiKey&&!/^BURAYA/.test(cfg.apiKey)){
+    try{
+      firebase.initializeApp(cfg);
+      await firebase.auth().signInAnonymously();
+      uid=firebase.auth().currentUser.uid;
+      db=firebase.firestore();
+    }catch(e){ db=null; console.error(e); }
+  }
+  if(!db){
+    clearTimeout(lt);
+    note(cfg&&!/^BURAYA/.test(cfg.apiKey||'BURAYA')?'Online bağlantı kurulamadı. Firebase ayarlarını kontrol et. Şimdilik "Bu telefonda iki kişi" ile oynayabilirsin.':'Online masalar henüz ayarlanmadı (firebase-config.js). Şimdilik "Bu telefonda iki kişi" ile oynayabilirsin.');
+    $('tables').innerHTML='<li class="small">Online masalar bu görünümde kullanılamıyor.</li>';
+    $('board').innerHTML='<p class="small">Skorlar online masalarla tutulur.</p>';
+    return;
+  }
+  db.collection('games').orderBy('updated','desc').limit(30).onSnapshot(s=>{ if(!s.metadata.fromCache){dbReady=true;clearTimeout(lt);} renderTables(s.docs); },()=>{ clearTimeout(lt); $('tables').innerHTML='<li class="small">Masalar okunamadı.</li>'; });
+  db.collection('results').orderBy('at','desc').limit(300).onSnapshot(s=>renderResults(s.docs),()=>{});
+  if(location.hash.startsWith('#g-')) route();
+}
+boot();
+}
+</script>
+</body>
+</html>
